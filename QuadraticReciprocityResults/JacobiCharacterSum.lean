@@ -211,7 +211,7 @@ theorem jacobiSum_eq_totient_of_isSquare {n : ℕ} [NeZero n]
       (fun x _ y _ hxy => ZMod.val_injective (m * m) hxy)
       (fun v hv => ⟨(v : ZMod (m * m)), Finset.mem_univ _,
         ZMod.val_natCast_of_lt (Finset.mem_range.mp hv)⟩)
-      (fun _ _ => rfl)
+      (fun x hx => rfl)
   rw [h_sum_range]
   simp_rw [h_term]
   rw [Finset.sum_boole]
