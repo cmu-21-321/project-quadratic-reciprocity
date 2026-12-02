@@ -17,11 +17,11 @@ private lemma prime_odd_of_ne_two' {p : ℕ} [inst : Fact p.Prime] (hne : p ≠ 
   Nat.odd_iff.mp (inst.out.odd_of_ne_two hne)
 
 /-- Units modulo `p * q` whose canonical representative is strictly below half of `p * q`. -/
-noncomputable abbrev leftSubset : Finset (ZMod (p * q))ˣ :=
+private noncomputable abbrev leftSubset : Finset (ZMod (p * q))ˣ :=
   {k | (k.val.val : ℚ) < (p * q : ℚ) / 2}.toFinite.toFinset
 
 /-- Pairs of units whose first component has canonical representative strictly below `p / 2`. -/
-noncomputable abbrev rightSubset : Finset ((ZMod p)ˣ × (ZMod q)ˣ) :=
+private noncomputable abbrev rightSubset : Finset ((ZMod p)ˣ × (ZMod q)ˣ) :=
   {ab | (ab.fst.val.val : ℚ) < (p : ℚ) / 2}.toFinite.toFinset
 
 variable [instPp : Fact p.Prime] [instPq : Fact q.Prime] (hpq : p ≠ q)
@@ -30,13 +30,12 @@ include hpq in
 private lemma coprime_pq : p.Coprime q :=
   (Nat.coprime_primes instPp.out instPq.out).mpr hpq
 
-def crt_isomorphism_mul : (ZMod (p * q))ˣ ≃* (ZMod p)ˣ × (ZMod q)ˣ := by
+/-- The CRT isomorphism typed for the multiplicative group -/
+def crt_mul : (ZMod (p * q))ˣ ≃* (ZMod p)ˣ × (ZMod q)ˣ := by
   let φ' := (ZMod.chineseRemainder (coprime_pq hpq))
   exact (Units.mapEquiv φ'.toMulEquiv).trans MulEquiv.prodUnits
 
-@[simp]
-lemma crt_isomorphism_mul_neg (x : (ZMod (p * q))ˣ) :
-    crt_isomorphism_mul hpq (-x) = -crt_isomorphism_mul hpq x := by
+lemma crt_mul_neg (x : (ZMod (p * q))ˣ) : crt_mul hpq (-x) = -crt_mul hpq x := by
   let φ' := (ZMod.chineseRemainder (coprime_pq hpq))
   apply Prod.ext <;> apply Units.ext
   · exact congrArg Prod.fst (φ'.map_neg x.val)
@@ -51,11 +50,9 @@ lemma val_neg_of_unit_zmod_prod (k : (ZMod (p * q))ˣ) :
 /-- Exercise 10.4: let `λ : (ℤ/pq)ˣ → (ℤ/p)ˣ × (ℤ/q)ˣ`
 be the canonical isomorphism mapping `k` to `(k, k)`.
 Prove that for every `(a, b) ∈ R` there is a unique `k ∈ L` such that `λ(k) = ±(a, b)`. -/
-@[simp]
 lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
-    ∃! k ∈ leftSubset,
-      crt_isomorphism_mul hpq k = (a, b) ∨ crt_isomorphism_mul hpq k = -(a, b) := by
-  let φ := crt_isomorphism_mul hpq
+    ∃! k ∈ leftSubset, crt_mul hpq k = (a, b) ∨ crt_mul hpq k = -(a, b) := by
+  let φ := crt_mul hpq
   let k' := φ.symm (a, b)
   have hval_neg_k : ((-k').val.val : ℚ) = (p * q : ℚ) - k'.val.val := by
     rw [val_neg_of_unit_zmod_prod k', Nat.cast_sub (ZMod.val_le _),
@@ -77,7 +74,7 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
     nlinarith [instPp.out.one_lt, instPq.out.one_lt]
   -- Then, the choice of k is the obvious one
   -- and uniqueness holds by isomorphism injectivity
-  simp only [Set.Finite.mem_toFinset]
+  simp only [Set.Finite.mem_toFinset, Set.mem_ofPred]
   rcases lt_or_gt_of_ne hne with hlt|hgt
   · use k'
     constructor
@@ -91,18 +88,15 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
         change (y.val.val : ℚ) < (p * q : ℚ) / 2 at hymem
         have hy_eq_neg : y = -k' := by
           apply φ.injective
-          rw [hNeg, crt_isomorphism_mul_neg, MulEquiv.apply_symm_apply]
+          rw [hNeg, crt_mul_neg, MulEquiv.apply_symm_apply]
         rw [hy_eq_neg] at hymem
         linarith
   · use -k'
-    dsimp
     constructor
     · constructor
-      · change ((-k').val.val : ℚ) < (p * q : ℚ) / 2
-        linarith
+      · linarith
       · right
-        rw [crt_isomorphism_mul_neg, MulEquiv.apply_symm_apply]
-        dsimp
+        rw [crt_mul_neg, MulEquiv.apply_symm_apply]
     · rintro y ⟨hymem, hPos | hNeg⟩ -- this is the exact mirror of the lt case
       · exfalso
         change (y.val.val : ℚ) < (p * q : ℚ) / 2 at hymem
@@ -112,8 +106,7 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
         rw [hy_eq_pos] at hymem
         linarith
       · apply φ.injective
-        rw [hNeg, crt_isomorphism_mul_neg, MulEquiv.apply_symm_apply]
-        dsimp
+        rw [hNeg, crt_mul_neg, MulEquiv.apply_symm_apply]
 
 include hpq in
 @[simp]
@@ -121,7 +114,7 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
     * (legendreSym p q) = (-1) ^ ((q - 1) / 2) := by
   have hqodd' := instPq.out.odd_of_ne_two hq
   have hqodd := prime_odd_of_ne_two' hq
-  -- The case p = 2 is immediate: every unit reduces to 1.
+  -- The case p = 2 is immediate: the only unit is 1.
   by_cases hp : p = 2
   · subst p
     have hu (k : (ZMod (2 * q))ˣ) : (k.val.val : ZMod 2) = 1 := by
@@ -181,7 +174,7 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
         exact ZMod.val_natCast_of_lt hnlt
       have humem : u ∈ leftSubset := by
         simpa only [leftSubset, Set.Finite.mem_toFinset,
-          Set.mem_ofPred_eq, hu] using
+          Set.mem_ofPred, hu] using
           (hcut n).mpr hnN
       exact ⟨u, humem, hu⟩
     · intro k hk
@@ -362,7 +355,7 @@ lemma prod_rightSubset_eq {M : Type} [CommMonoid M]
   · intro r hr
     have hr' : (r.1.val.val : ℚ) < (p : ℚ) / 2 := by
       simpa only [rightSubset, Set.Finite.mem_toFinset,
-        Set.mem_ofPred_eq] using hr
+        Set.mem_ofPred] using hr
     have hi := (hhalf _).mp hr'
     have hi0 := ZMod.val_pos.mpr (Units.ne_zero r.1)
     have hj0 := ZMod.val_pos.mpr (Units.ne_zero r.2)
@@ -392,7 +385,7 @@ lemma prod_rightSubset_eq {M : Type} [CommMonoid M]
     have hb : b.val.val = j := ZMod.val_natCast_of_lt hjq
     refine ⟨(a, b), ?_, Prod.ext ha hb⟩
     simp only [rightSubset, Set.Finite.mem_toFinset,
-      Set.mem_ofPred_eq]
+      Set.mem_ofPred]
     rw [ha]
     exact (hhalf i).mpr (by omega)
   · intro r hr
@@ -421,15 +414,14 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
       (∏ k ∈ @leftSubset p q, (k.val.val : ZMod q)) =
         (e : ZMod q) * ∏ r ∈ @rightSubset p q, (r.2 : ZMod q) := by
   let G := (ZMod p)ˣ × (ZMod q)ˣ
-  let isom := crt_isomorphism_mul hpq
+  let φ := crt_mul hpq
   have hodd := prime_odd_of_ne_two' hp
   let : NeZero (p * q) :=
     ⟨Nat.mul_ne_zero instPp.out.ne_zero instPq.out.ne_zero⟩
   have hR (r : G) :
       r ∈ rightSubset ↔ r.1.val.val ≤ p / 2 := by
     simp only [rightSubset, Set.Finite.mem_toFinset]
-    change (r.1.val.val : ℚ) < (p : ℚ) / 2 ↔
-      r.1.val.val ≤ p / 2
+    change (r.1.val.val : ℚ) < (p : ℚ) / 2 ↔ r.1.val.val ≤ p / 2
     rw [lt_div_iff₀ (by norm_num)]
     norm_cast
     omega
@@ -462,19 +454,19 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
       simp only [T, ite_eq_right hr, neg_neg]
   -- CRT uniqueness makes this normalization a bijection.
   have hbij {R : Type} [CommMonoid R] (f : G → R) :
-      (∏ k ∈ leftSubset, f (T (isom k))) =
+      (∏ k ∈ leftSubset, f (T (φ k))) =
         ∏ r ∈ rightSubset, f r := by
-    refine Finset.prod_bij (fun k _ => T (isom k)) ?_ ?_ ?_ ?_
+    refine Finset.prod_bij (fun k _ => T (φ k)) ?_ ?_ ?_ ?_
     · intro k hk
       exact hTmem _
     · intro k hk l hl hkl
       obtain ⟨z, hz, huniq⟩ :=
         crt_preimage_uniqueness hpq
-          (T (isom k)).1 (T (isom k)).2
-      have hl' := hTsign (isom l)
+          (T (φ k)).1 (T (φ k)).2
+      have hl' := hTsign (φ l)
       rw [← hkl] at hl'
       exact
-        (huniq k ⟨hk, hTsign (isom k)⟩).trans
+        (huniq k ⟨hk, hTsign (φ k)⟩).trans
           (huniq l ⟨hl, hl'⟩).symm
     · intro r hr
       obtain ⟨k, ⟨hk, hkr⟩, _⟩ :=
@@ -488,7 +480,7 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
     · intro k hk
       rfl
   let sign (k : (ZMod (p * q))ˣ) : ℤ :=
-    if isom k ∈ rightSubset then 1 else -1
+    if φ k ∈ rightSubset then 1 else -1
   let e : ℤ := ∏ k ∈ leftSubset, sign k
   have he : e = 1 ∨ e = -1 := by
     apply sq_eq_one_iff.mp
@@ -500,7 +492,7 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
     split_ifs <;> norm_num
   have hprod {R : Type} [CommRing R] (f : G → R)
       (hf : ∀ r, f (-r) = -f r) :
-      (∏ k ∈ leftSubset, f (isom k)) =
+      (∏ k ∈ leftSubset, f (φ k)) =
         (e : R) * ∏ r ∈ rightSubset, f r := by
     rw [←hbij]
     dsimp only [e]
@@ -512,11 +504,11 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
       Int.cast_one, one_mul, Int.cast_neg, Int.cast_one,
       neg_one_mul, hf, neg_neg, ite_id]
   have hfst (k : (ZMod (p * q))ˣ) :
-      ((isom k).1 : ZMod p) = (k.val.val : ZMod p) := by
+      ((φ k).1 : ZMod p) = (k.val.val : ZMod p) := by
     change (ZMod.cast k.val : ZMod p × ZMod q).1 = _
     rw [Prod.fst_zmod_cast, ZMod.cast_eq_val]
   have hsnd (k : (ZMod (p * q))ˣ) :
-      ((isom k).2 : ZMod q) = (k.val.val : ZMod q) := by
+      ((φ k).2 : ZMod q) = (k.val.val : ZMod q) := by
     change (ZMod.cast k.val : ZMod p × ZMod q).2 = _
     rw [Prod.snd_zmod_cast, ZMod.cast_eq_val]
   refine ⟨e, he, ?_, ?_⟩
