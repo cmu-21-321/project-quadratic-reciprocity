@@ -13,8 +13,14 @@ namespace LeoQuadraticReciprocity
 
 variable {p q : ℕ}
 
-private lemma prime_odd_of_ne_two' {p : ℕ} [inst : Fact p.Prime] (hne : p ≠ 2) : p % 2 = 1 :=
+private lemma prime_mod_two_of_ne_two {p : ℕ} [inst : Fact p.Prime] (hne : p ≠ 2) : p % 2 = 1 :=
   Nat.odd_iff.mp (inst.out.odd_of_ne_two hne)
+
+private lemma cast_lt_half_iff_le_half {n : ℕ} (hn : n % 2 = 1) (i : ℕ) :
+    (i : ℚ) < (n : ℚ) / 2 ↔ i ≤ n / 2 := by
+  rw [lt_div_iff₀ (by norm_num)]
+  norm_cast
+  omega
 
 /-- Units modulo `p * q` whose canonical representative is strictly below half of `p * q`. -/
 private noncomputable abbrev leftSubset : Finset (ZMod (p * q))ˣ :=
@@ -24,11 +30,23 @@ private noncomputable abbrev leftSubset : Finset (ZMod (p * q))ˣ :=
 private noncomputable abbrev rightSubset : Finset ((ZMod p)ˣ × (ZMod q)ˣ) :=
   {ab | (ab.fst.val.val : ℚ) < (p : ℚ) / 2}.toFinite.toFinset
 
+private lemma mem_leftSubset (k : (ZMod (p * q))ˣ) :
+    k ∈ @leftSubset p q ↔ (k.val.val : ℚ) < (p * q : ℚ) / 2 :=
+  Set.Finite.mem_toFinset _
+
+private lemma mem_rightSubset (r : (ZMod p)ˣ × (ZMod q)ˣ) :
+    r ∈ @rightSubset p q ↔ (r.1.val.val : ℚ) < (p : ℚ) / 2 :=
+  Set.Finite.mem_toFinset _
+
 variable [instPp : Fact p.Prime] [instPq : Fact q.Prime] (hpq : p ≠ q)
 
 include hpq in
 private lemma coprime_pq : p.Coprime q :=
   (Nat.coprime_primes instPp.out instPq.out).mpr hpq
+
+include hpq in
+private lemma natCast_ne_zero_of_distinct_primes : (q : ZMod p) ≠ 0 :=
+  ((ZMod.isUnit_iff_coprime q p).mpr (coprime_pq hpq).symm).ne_zero
 
 /-- The CRT isomorphism typed for the multiplicative group -/
 def crt_mul : (ZMod (p * q))ˣ ≃* (ZMod p)ˣ × (ZMod q)ˣ := by
@@ -42,7 +60,7 @@ lemma crt_mul_neg (x : (ZMod (p * q))ˣ) : crt_mul hpq (-x) = -crt_mul hpq x := 
   · exact congrArg Prod.snd (φ'.map_neg x.val)
 
 @[simp]
-lemma val_neg_of_unit_zmod_prod (k : (ZMod (p * q))ˣ) :
+lemma val_neg_unit_zmod_mul (k : (ZMod (p * q))ˣ) :
     (-k).val.val = p * q - k.val.val := by
   let : Fact (1 < p * q) := ⟨by nlinarith [instPp.out.one_lt, instPq.out.one_lt]⟩
   exact ZMod.val_neg_of_ne_zero (n := p * q) k.val
@@ -55,7 +73,7 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
   let φ := crt_mul hpq
   let k' := φ.symm (a, b)
   have hval_neg_k : ((-k').val.val : ℚ) = (p * q : ℚ) - k'.val.val := by
-    rw [val_neg_of_unit_zmod_prod k', Nat.cast_sub (ZMod.val_le _),
+    rw [val_neg_unit_zmod_mul k', Nat.cast_sub (ZMod.val_le _),
       ZMod.natCast_val, Nat.cast_mul]
   -- First, the preimage cannot be pq/2 because it implies WLOG p = 2 and q = k',
   -- which contradicts that k' is a unit
@@ -74,7 +92,7 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
     nlinarith [instPp.out.one_lt, instPq.out.one_lt]
   -- Then, the choice of k is the obvious one
   -- and uniqueness holds by isomorphism injectivity
-  simp only [Set.Finite.mem_toFinset, Set.mem_ofPred]
+  simp only [mem_leftSubset]
   rcases lt_or_gt_of_ne hne with hlt|hgt
   · use k'
     constructor
@@ -85,7 +103,6 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
       · apply φ.injective
         rw [hPos, MulEquiv.apply_symm_apply]
       · exfalso
-        change (y.val.val : ℚ) < (p * q : ℚ) / 2 at hymem
         have hy_eq_neg : y = -k' := by
           apply φ.injective
           rw [hNeg, crt_mul_neg, MulEquiv.apply_symm_apply]
@@ -99,7 +116,6 @@ lemma crt_preimage_uniqueness (a : (ZMod p)ˣ) (b : (ZMod q)ˣ) :
         rw [crt_mul_neg, MulEquiv.apply_symm_apply]
     · rintro y ⟨hymem, hPos | hNeg⟩ -- this is the exact mirror of the lt case
       · exfalso
-        change (y.val.val : ℚ) < (p * q : ℚ) / 2 at hymem
         have hy_eq_pos : y = k' := by
           apply φ.injective
           rw [hPos, MulEquiv.apply_symm_apply]
@@ -113,7 +129,7 @@ include hpq in
 lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : ZMod p))
     * (legendreSym p q) = (-1) ^ ((q - 1) / 2) := by
   have hqodd' := instPq.out.odd_of_ne_two hq
-  have hqodd := prime_odd_of_ne_two' hq
+  have hqodd := prime_mod_two_of_ne_two hq
   -- The case p = 2 is immediate: the only unit is 1.
   by_cases hp : p = 2
   · subst p
@@ -122,7 +138,7 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
       apply Nat.coprime_two_right.mp
       exact (Nat.coprime_mul_iff_right.mp (ZMod.val_coe_unit_coprime k)).1
     simp [legendreSym.eq_pow, hu, hqodd'.natCast_zmod_two]
-  have hpodd := prime_odd_of_ne_two' hp
+  have hpodd := prime_mod_two_of_ne_two hp
   let : NeZero (p * q) := ⟨Nat.mul_ne_zero instPp.out.ne_zero instPq.out.ne_zero⟩
   let h := p / 2
   let m := q / 2
@@ -139,28 +155,18 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
     ring
   have hcut (n : ℕ) :
       (n : ℚ) < (p * q : ℚ) / 2 ↔ n < N + 1 := by
-    have hNQ : (2 : ℚ) * N + 1 = (p : ℚ) * q := by
-      exact_mod_cast hN
-    constructor
-    · intro hn
-      have hn' : (n : ℚ) < (N : ℚ) + 1 := by linarith
-      exact_mod_cast hn'
-    · intro hn
-      have hn' : n ≤ N := by omega
-      have hnQ : (n : ℚ) ≤ N := by exact_mod_cast hn'
-      linarith
-  let A := (Finset.range (N + 1)).filter
+    rw [← Nat.cast_mul, cast_lt_half_iff_le_half (n := p * q) (by omega)]
+    omega
+  let coprimeBelow := (Finset.range (N + 1)).filter
     (fun n => n.Coprime (p * q))
   -- Replace units by their canonical natural representatives.
   have hleft :
       (∏ k ∈ @leftSubset p q, (k.val.val : ZMod p)) =
-        ∏ n ∈ A, (n : ZMod p) := by
+        ∏ n ∈ coprimeBelow, (n : ZMod p) := by
     refine Finset.prod_bij (fun k _ => k.val.val) ?_ ?_ ?_ ?_
     · intro k hk
-      have hk' : (k.val.val : ℚ) < (p * q : ℚ) / 2 := by
-        simpa [leftSubset] using hk
       exact Finset.mem_filter.mpr
-        ⟨Finset.mem_range.mpr ((hcut _).mp hk'),
+        ⟨Finset.mem_range.mpr ((hcut _).mp ((mem_leftSubset k).mp hk)),
           ZMod.val_coe_unit_coprime k⟩
     · intro x hx y hy hxy
       exact Units.ext ((ZMod.val_injective (p * q)) hxy)
@@ -169,71 +175,63 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
       have hnN := Finset.mem_range.mp hn
       have hnlt : n < p * q := by omega
       let u := ZMod.unitOfCoprime n hc
-      have hu : u.val.val = n := by
-        change (n : ZMod (p * q)).val = n
-        exact ZMod.val_natCast_of_lt hnlt
+      have hu : u.val.val = n := ZMod.val_natCast_of_lt hnlt
       have humem : u ∈ leftSubset := by
-        simpa only [leftSubset, Set.Finite.mem_toFinset,
-          Set.mem_ofPred, hu] using
-          (hcut n).mpr hnN
+        rw [mem_leftSubset, hu]
+        exact (hcut n).mpr hnN
       exact ⟨u, humem, hu⟩
     · intro k hk
       rfl
   have hnz {n : ℕ} (hn0 : 0 < n) (hnp : n < p) :
       (n : ZMod p) ≠ 0 := by
-    intro hz
-    rw [ZMod.natCast_eq_zero_iff] at hz
-    exact Nat.not_dvd_of_pos_of_lt hn0 hnp hz
-  have hq0 : (q : ZMod p) ≠ 0 := by
-    intro hz
-    have hd := (ZMod.natCast_eq_zero_iff q p).mp hz
-    exact hpq
-      ((Nat.prime_dvd_prime_iff_eq instPp.out instPq.out).mp hd)
+    rw [Ne, ZMod.natCast_eq_zero_iff]
+    exact Nat.not_dvd_of_pos_of_lt hn0 hnp
+  have hnzh {i : ℕ} (hi : i < h) : ((i + 1 : ℕ) : ZMod p) ≠ 0 :=
+    hnz (by omega) (by omega)
+  have hq0 := natCast_ne_zero_of_distinct_primes hpq
   -- Multiples of p contribute 1 instead of 0.
   let f : ℕ → ZMod p :=
     fun n => if (n : ZMod p) = 0 then 1 else n
   let H : ZMod p :=
     ∏ i ∈ Finset.range h, ((i + 1 : ℕ) : ZMod p)
-  have hf0 : f 0 = 1 := by simp [f]
+  have hf0 : f 0 = 1 := by
+    dsimp only [f]
+    rw [Nat.cast_zero, ite_eq_left rfl]
   have hfshift (n : ℕ) : f (p + n) = f n := by
-    simp [f]
+    dsimp only [f]
+    rw [Nat.cast_add, ZMod.natCast_self, zero_add]
   have hH : H ≠ 0 := by
     apply Finset.prod_ne_zero_iff.mpr
     intro i hi
-    have hi' := Finset.mem_range.mp hi
-    exact hnz (by omega) (by omega)
+    exact hnzh (Finset.mem_range.mp hi)
   have hpartial :
       (∏ i ∈ Finset.range (h + 1), f i) = H := by
     rw [Finset.prod_range_succ', hf0, mul_one]
     apply Finset.prod_congr rfl
     intro i hi
-    have hi' := Finset.mem_range.mp hi
-    have hi0 := hnz (n := i + 1) (by omega) (by omega)
     dsimp only [f]
-    rw [ite_eq_right hi0]
+    rw [ite_eq_right (hnzh (Finset.mem_range.mp hi))]
   -- Each complete interval of length p contributes -1.
   have hblock : (∏ i ∈ Finset.range p, f i) = -1 := by
-    rw [Finset.prod_range_eq_mul_Ico f instPp.out.pos,
-      hf0, one_mul]
-    calc
-      (∏ i ∈ Finset.Ico 1 p, f i) =
-          ∏ i ∈ Finset.Ico 1 p, (i : ZMod p) := by
-        apply Finset.prod_congr rfl
-        intro i hi
-        rcases Finset.mem_Ico.mp hi with ⟨hi0, hip⟩
-        dsimp only [f]
-        rw [ite_eq_right (hnz (by omega) hip)]
+    rw [Finset.prod_range_eq_mul_Ico f instPp.out.pos, hf0, one_mul]
+    calc (∏ i ∈ Finset.Ico 1 p, f i)
+        = ∏ i ∈ Finset.Ico 1 p, (i : ZMod p) := by
+          apply Finset.prod_congr rfl
+          intro i hi
+          rcases Finset.mem_Ico.mp hi with ⟨hi0, hip⟩
+          dsimp only [f]
+          rw [ite_eq_right (hnz (by omega) hip)]
       _ = -1 := by
         rw [Finset.prod_Ico_eq_prod_range]
-        simpa only [Nat.factorial_eq_prod_range_add_one,
-          Nat.cast_prod, Nat.add_comm] using
+        simpa only [Nat.factorial_eq_prod_range_add_one, Nat.cast_prod, Nat.add_comm] using
           (ZMod.wilsons_lemma p)
   have hblocks (t : ℕ) :
       (∏ i ∈ Finset.range (p * t + (h + 1)), f i) =
         (-1 : ZMod p) ^ t * H := by
     induction t with
     | zero =>
-        simpa using hpartial
+        rw [Nat.mul_zero, Nat.zero_add, pow_zero, one_mul]
+        exact hpartial
     | succ t ih =>
         have ht :
             p * (t + 1) + (h + 1) =
@@ -245,18 +243,16 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
   have hfull :
       (∏ i ∈ Finset.range (N + 1), f i) =
         (-1 : ZMod p) ^ m * H := by
-    simpa only [N, Nat.add_assoc] using hblocks m
+    exact hblocks m
   -- The multiples of q in this range are 0, q, ..., h*q.
-  let B := (Finset.range (N + 1)).filter (fun n => q ∣ n)
+  let multiplesOfQ := (Finset.range (N + 1)).filter (fun n => q ∣ n)
   have hBindex :
-      (∏ n ∈ B, f n) =
+      (∏ n ∈ multiplesOfQ, f n) =
         ∏ j ∈ Finset.range (h + 1), f (q * j) := by
     symm
     refine Finset.prod_bij (fun j _ => q * j) ?_ ?_ ?_ ?_
     · intro j hj
-      have hj' : j ≤ h := by
-        have := Finset.mem_range.mp hj
-        omega
+      have hj' : j ≤ h := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
       have hjq := Nat.mul_le_mul_left q hj'
       refine Finset.mem_filter.mpr
         ⟨Finset.mem_range.mpr ?_, ⟨j, rfl⟩⟩
@@ -269,52 +265,44 @@ lemma prod_left_mod_p (hq : q ≠ 2) : (∏ k ∈ @leftSubset p q, (k.val.val : 
       have hn' := Finset.mem_range.mp hn
       have hj : j < h + 1 := by
         by_contra hj
-        have hj' : h + 1 ≤ j := by omega
-        have hjq := Nat.mul_le_mul_left q hj'
-        nlinarith [hN', hqform]
+        nlinarith [hN', hqform, Nat.mul_le_mul_left q (not_lt.mp hj)]
       exact ⟨j, Finset.mem_range.mpr hj, rfl⟩
     · intro j hj
       rfl
   have hB :
-      (∏ n ∈ B, f n) = (q : ZMod p) ^ h * H := by
+      (∏ n ∈ multiplesOfQ, f n) = (q : ZMod p) ^ h * H := by
     rw [hBindex, Finset.prod_range_succ']
-    simp only [mul_zero, hf0, mul_one]
+    rw [mul_zero, hf0, mul_one]
     calc
       (∏ j ∈ Finset.range h, f (q * (j + 1))) =
           ∏ j ∈ Finset.range h,
             (q : ZMod p) * ((j + 1 : ℕ) : ZMod p) := by
         apply Finset.prod_congr rfl
         intro j hj
-        have hj' := Finset.mem_range.mp hj
-        have hj0 := hnz (n := j + 1) (by omega) (by omega)
         have hc : ((q * (j + 1) : ℕ) : ZMod p) ≠ 0 := by
           rw [Nat.cast_mul]
-          exact mul_ne_zero hq0 hj0
+          exact mul_ne_zero hq0 (hnzh (Finset.mem_range.mp hj))
         dsimp only [f]
         rw [ite_eq_right hc, Nat.cast_mul]
       _ = (q : ZMod p) ^ h * H := by
-        rw [Finset.prod_mul_distrib]
-        simp [H]
-  have hcop (n : ℕ) :
-      n.Coprime (p * q) ↔ ¬p ∣ n ∧ ¬q ∣ n := by
+        rw [Finset.prod_mul_distrib, Finset.prod_const, Finset.card_range]
+  have hcop (n : ℕ) : n.Coprime (p * q) ↔ ¬p ∣ n ∧ ¬q ∣ n := by
     rw [Nat.coprime_comm, Nat.coprime_mul_iff_left,
-      instPp.out.coprime_iff_not_dvd,
-      instPq.out.coprime_iff_not_dvd]
+      instPp.out.coprime_iff_not_dvd, instPq.out.coprime_iff_not_dvd]
   -- Separate units from multiples of q; multiples of p contribute 1.
   have hsplit :
-      (∏ n ∈ A, (n : ZMod p)) * (∏ n ∈ B, f n) =
+      (∏ n ∈ coprimeBelow, (n : ZMod p)) * (∏ n ∈ multiplesOfQ, f n) =
         ∏ n ∈ Finset.range (N + 1), f n := by
-    simp only [A, B, Finset.prod_filter]
+    simp only [coprimeBelow, multiplesOfQ, Finset.prod_filter]
     rw [← Finset.prod_mul_distrib]
     apply Finset.prod_congr rfl
     intro n hn
     by_cases hpn : p ∣ n <;> by_cases hqn : q ∣ n <;>
       simp [f, hcop, ZMod.natCast_eq_zero_iff, hpn, hqn]
   rw [← hleft, hB, hfull] at hsplit
-  have hleg :
-      (legendreSym p (q : ℤ) : ZMod p) = (q : ZMod p) ^ h := by
-    simpa only [Int.cast_natCast] using
-      (legendreSym.eq_pow p (q : ℤ))
+  have hleg : (legendreSym p (q : ℤ) : ZMod p) = (q : ZMod p) ^ h := by
+    rw [← Int.cast_natCast (R := ZMod p) q]
+    exact legendreSym.eq_pow p (q : ℤ)
   have hm : (q - 1) / 2 = m := by omega
   rw [hleg, hm]
   apply mul_right_cancel₀ hH
@@ -343,31 +331,21 @@ lemma prod_rightSubset_eq {M : Type} [CommMonoid M]
     (∏ r ∈ @rightSubset p q, f (r.1 : ZMod p) (r.2 : ZMod q)) =
       ∏ i ∈ Finset.Ico 1 (p / 2 + 1),
         ∏ j ∈ Finset.Ico 1 q, f i j := by
-  have hhalf (i : ℕ) :
-      (i : ℚ) < (p : ℚ) / 2 ↔ i ≤ p / 2 := by
-    rw [lt_div_iff₀ (by norm_num)]
-    norm_cast
-    have hodd := prime_odd_of_ne_two' hp
-    omega
+  have hhalf := cast_lt_half_iff_le_half (prime_mod_two_of_ne_two hp)
   rw [← Finset.prod_product']
   refine Finset.prod_bij
     (fun r _ => (r.1.val.val, r.2.val.val)) ?_ ?_ ?_ ?_
   · intro r hr
-    have hr' : (r.1.val.val : ℚ) < (p : ℚ) / 2 := by
-      simpa only [rightSubset, Set.Finite.mem_toFinset,
-        Set.mem_ofPred] using hr
-    have hi := (hhalf _).mp hr'
+    have hi := (hhalf _).mp ((mem_rightSubset r).mp hr)
     have hi0 := ZMod.val_pos.mpr (Units.ne_zero r.1)
     have hj0 := ZMod.val_pos.mpr (Units.ne_zero r.2)
     have hjq := ZMod.val_lt r.2.val
-    simp only [Finset.mem_product, Finset.mem_Ico]
+    rw [Finset.mem_product, Finset.mem_Ico, Finset.mem_Ico]
     exact ⟨⟨by omega, by omega⟩, ⟨by omega, hjq⟩⟩
   · intro r hr s hs hrs
     apply Prod.ext
-    · exact Units.ext
-        ((ZMod.val_injective p) (congrArg Prod.fst hrs))
-    · exact Units.ext
-        ((ZMod.val_injective q) (congrArg Prod.snd hrs))
+    · exact Units.ext ((ZMod.val_injective p) (congrArg Prod.fst hrs))
+    · exact Units.ext ((ZMod.val_injective q) (congrArg Prod.snd hrs))
   · rintro ⟨i, j⟩ hij
     rcases Finset.mem_product.mp hij with ⟨hi, hj⟩
     rcases Finset.mem_Ico.mp hi with ⟨hi0, hi1⟩
@@ -382,11 +360,8 @@ lemma prod_rightSubset_eq {M : Type} [CommMonoid M]
     let a := ZMod.unitOfCoprime i hci
     let b := ZMod.unitOfCoprime j hcj
     have ha : a.val.val = i := ZMod.val_natCast_of_lt hip
-    have hb : b.val.val = j := ZMod.val_natCast_of_lt hjq
-    refine ⟨(a, b), ?_, Prod.ext ha hb⟩
-    simp only [rightSubset, Set.Finite.mem_toFinset,
-      Set.mem_ofPred]
-    rw [ha]
+    refine ⟨(a, b), ?_, Prod.ext ha (ZMod.val_natCast_of_lt hjq)⟩
+    simp only [mem_rightSubset, ha]
     exact (hhalf i).mpr (by omega)
   · intro r hr
     simp only [ZMod.natCast_zmod_val]
@@ -415,68 +390,54 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
         (e : ZMod q) * ∏ r ∈ @rightSubset p q, (r.2 : ZMod q) := by
   let G := (ZMod p)ˣ × (ZMod q)ˣ
   let φ := crt_mul hpq
-  have hodd := prime_odd_of_ne_two' hp
+  have hodd := prime_mod_two_of_ne_two hp
   let : NeZero (p * q) :=
     ⟨Nat.mul_ne_zero instPp.out.ne_zero instPq.out.ne_zero⟩
-  have hR (r : G) :
-      r ∈ rightSubset ↔ r.1.val.val ≤ p / 2 := by
-    simp only [rightSubset, Set.Finite.mem_toFinset]
-    change (r.1.val.val : ℚ) < (p : ℚ) / 2 ↔ r.1.val.val ≤ p / 2
-    rw [lt_div_iff₀ (by norm_num)]
-    norm_cast
-    omega
-  have hneg (r : G) :
+  have hmem_right (r : G) :
+      r ∈ rightSubset ↔ r.1.val.val ≤ p / 2 :=
+    (mem_rightSubset r).trans (cast_lt_half_iff_le_half hodd _)
+  have hneg_mem_right (r : G) :
       -r ∈ rightSubset ↔ r ∉ rightSubset := by
-    simp only [hR]
+    rw [hmem_right, hmem_right]
     change (-r.1.val).val ≤ p / 2 ↔ ¬r.1.val.val ≤ p / 2
-    let : NeZero r.1.val := ⟨Units.ne_zero r.1⟩
+    have : NeZero r.1.val := ⟨Units.ne_zero r.1⟩
     rw [ZMod.val_neg_of_ne_zero]
-    have hv := ZMod.val_lt r.1.val
     omega
   -- Choose the representative whose first coordinate lies on the left.
-  let T (r : G) := if r ∈ rightSubset then r else -r
-  have hTmem (r : G) : T r ∈ rightSubset := by
-    by_cases hr : r ∈ rightSubset
-    · simpa only [T, ite_eq_left hr] using hr
-    · simpa only [T, ite_eq_right hr] using (hneg r).mpr hr
-  have hTneg (r : G) : T (-r) = T r := by
-    unfold T
-    rw [←ite_not]
-    apply ite_congr
-    · rw [hneg, not_not]
-    · simp
-    · simp
-  have hTsign (r : G) : r = T r ∨ r = -T r := by
-    by_cases hr : r ∈ rightSubset
-    · left
-      simp only [T, ite_eq_left hr]
-    · right
-      simp only [T, ite_eq_right hr, neg_neg]
+  let toRight (r : G) := if r ∈ rightSubset then r else -r
+  have htoRight_mem (r : G) : toRight r ∈ rightSubset := by
+    by_cases hr : r ∈ rightSubset <;>
+      simp only [toRight, hr, hneg_mem_right, ↓reduceIte, not_false_eq_true]
+  have htoRight_neg (r : G) : toRight (-r) = toRight r := by
+    by_cases hr : r ∈ rightSubset <;>
+      simp only [toRight, hr, hneg_mem_right, ↓reduceIte, not_true_eq_false,
+        not_false_eq_true, neg_neg]
+  have htoRight_sign (r : G) : r = toRight r ∨ r = -toRight r := by
+    by_cases hr : r ∈ rightSubset <;>
+      simp only [toRight, hr, ↓reduceIte, neg_neg, true_or, or_true]
   -- CRT uniqueness makes this normalization a bijection.
   have hbij {R : Type} [CommMonoid R] (f : G → R) :
-      (∏ k ∈ leftSubset, f (T (φ k))) =
+      (∏ k ∈ leftSubset, f (toRight (φ k))) =
         ∏ r ∈ rightSubset, f r := by
-    refine Finset.prod_bij (fun k _ => T (φ k)) ?_ ?_ ?_ ?_
+    refine Finset.prod_bij (fun k _ => toRight (φ k)) ?_ ?_ ?_ ?_
     · intro k hk
-      exact hTmem _
+      exact htoRight_mem _
     · intro k hk l hl hkl
-      obtain ⟨z, hz, huniq⟩ :=
+      obtain ⟨_, _, huniq⟩ :=
         crt_preimage_uniqueness hpq
-          (T (φ k)).1 (T (φ k)).2
-      have hl' := hTsign (φ l)
+          (toRight (φ k)).1 (toRight (φ k)).2
+      have hl' := htoRight_sign (φ l)
       rw [← hkl] at hl'
       exact
-        (huniq k ⟨hk, hTsign (φ k)⟩).trans
+        (huniq k ⟨hk, htoRight_sign (φ k)⟩).trans
           (huniq l ⟨hl, hl'⟩).symm
     · intro r hr
       obtain ⟨k, ⟨hk, hkr⟩, _⟩ :=
         crt_preimage_uniqueness hpq r.1 r.2
       refine ⟨k, hk, ?_⟩
       rcases hkr with hkr | hkr
-      · rw [hkr]
-        exact ite_eq_left hr
-      · rw [hkr, hTneg]
-        exact ite_eq_left hr
+      <;> [rw [hkr]; rw [hkr, htoRight_neg]]
+      <;> exact ite_eq_left hr
     · intro k hk
       rfl
   let sign (k : (ZMod (p * q))ˣ) : ℤ :=
@@ -499,7 +460,7 @@ lemma prod_left_right_common_sign (hp : p ≠ 2) :
     rw [Int.cast_prod, ← Finset.prod_mul_distrib]
     apply Finset.prod_congr rfl
     intro k hk
-    unfold sign T
+    unfold sign toRight
     rw [apply_ite f, apply_ite Int.cast, ite_mul_ite,
       Int.cast_one, one_mul, Int.cast_neg, Int.cast_one,
       neg_one_mul, hf, neg_neg, ite_id]
@@ -541,30 +502,21 @@ theorem quadratic_reciprocity (hp : p ≠ 2) (hq : q ≠ 2) :
   have hpm : (p - 1) / 2 = p / 2 := by omega
   have hqm : (q - 1) / 2 = q / 2 := by omega
   have hqtw : q - 1 = 2 * (q / 2) := by omega
-  have hc : p.Coprime q :=
-    (Nat.coprime_primes instPp.out instPq.out).mpr hpq
-  have hA : A = 1 ∨ A = -1 :=
-    legendreSym.eq_one_or_neg_one p (a := (q : ℤ)) (by
-      simpa only [Int.cast_natCast] using
-        ((ZMod.isUnit_iff_coprime q p).mpr hc.symm).ne_zero)
-  have hB : B = 1 ∨ B = -1 :=
-    legendreSym.eq_one_or_neg_one q (a := (p : ℤ)) (by
-      simpa only [Int.cast_natCast] using
-        ((ZMod.isUnit_iff_coprime p q).mpr hc).ne_zero)
-  obtain ⟨e, he, hPe, hQe⟩ :=
-    prod_left_right_common_sign hpq hp
+  have hA : A = 1 ∨ A = -1 := legendreSym.eq_one_or_neg_one p (a := (q : ℤ))
+    (by rw [Int.cast_natCast]; exact natCast_ne_zero_of_distinct_primes hpq)
+  have hB : B = 1 ∨ B = -1 := legendreSym.eq_one_or_neg_one q (a := (p : ℤ))
+    (by rw [Int.cast_natCast]; exact natCast_ne_zero_of_distinct_primes hpq.symm)
+  obtain ⟨e, he, hPe, hQe⟩ := prod_left_right_common_sign hpq hp
   rw [prod_right_fst_mod_p hp] at hPe
   rw [prod_right_snd_mod_q hp] at hQe
-  have hLp :
-      (e : ZMod p) * F ^ (q - 1) * (A : ZMod p) =
-        (-1) ^ (q / 2) := by
-    simpa only [hPe, hqm] using
-      prod_left_mod_p hpq hq
-  have hLq :
-      (e : ZMod q) * (-1) ^ (p / 2) * (B : ZMod q) =
-        (-1) ^ (p / 2) := by
-    simpa only [hQe, hpm] using
-      prod_left_mod_q hpq hp
+  have hLp : (e : ZMod p) * F ^ (q - 1) * (A : ZMod p) = (-1) ^ (q / 2) := by
+    have h := prod_left_mod_p hpq hq
+    rw [hPe, hqm] at h
+    exact h
+  have hLq : (e : ZMod q) * (-1) ^ (p / 2) * (B : ZMod q) = (-1) ^ (p / 2) := by
+    have h := prod_left_mod_q hpq hp
+    rw [hQe, hpm] at h
+    exact h
   -- The q-coordinate identifies the common sign.
   have heq0 : (e : ZMod q) ≠ 0 := by
     rcases he with rfl | rfl <;> norm_num
@@ -585,7 +537,7 @@ theorem quadratic_reciprocity (hp : p ≠ 2) (hq : q ≠ 2) :
     simpa only [hpm, ZMod.wilsons_lemma] using
       (ZMod.factorial_eq_neg_one_pow_mul_half_factorial_sq
         (p := p) (instPp.out.odd_of_ne_two hp)).symm
-  have hR :
+  have hFpow :
       F ^ (q - 1) * (-1 : ZMod p) ^ (p / 2 * (q / 2)) =
         (-1) ^ (q / 2) := by
     have hw := congrArg (fun x : ZMod p => x ^ (q / 2)) hfac
@@ -594,26 +546,19 @@ theorem quadratic_reciprocity (hp : p ≠ 2) (hq : q ≠ 2) :
     simpa only [mul_comm] using hw
   have hF : F ^ (q - 1) ≠ 0 := by
     intro hz
-    have hn : (-1 : ZMod p) ^ (q / 2) ≠ 0 :=
-      pow_ne_zero _ (by norm_num)
-    apply hn
-    rw [← hR, hz, zero_mul]
+    apply pow_ne_zero (q / 2) (by norm_num : (-1 : ZMod p) ≠ 0)
+    rw [← hFpow, hz, zero_mul]
   have hEA :
       (e : ZMod p) * A =
         (-1 : ZMod p) ^ (p / 2 * (q / 2)) := by
     apply mul_left_cancel₀ hF
-    calc
-      F ^ (q - 1) * ((e : ZMod p) * A) =
-          (e : ZMod p) * F ^ (q - 1) * A := by ring
+    calc F ^ (q - 1) * ((e : ZMod p) * A)
+        = (e : ZMod p) * F ^ (q - 1) * A := by ring
       _ = (-1) ^ (q / 2) := hLp
-      _ = F ^ (q - 1) *
-          (-1 : ZMod p) ^ (p / 2 * (q / 2)) := hR.symm
+      _ = F ^ (q - 1) * (-1 : ZMod p) ^ (p / 2 * (q / 2)) := hFpow.symm
   have hBA : B * A = 1 ∨ B * A = -1 := by
-    rcases hB with hb | hb <;> rcases hA with ha | ha <;>
-      simp [hb, ha]
-  apply sign_cast_injective p hp hBA
-    (neg_one_pow_eq_or ℤ (p / 2 * (q / 2)))
-  simpa only [Int.cast_mul, Int.cast_pow, Int.cast_neg,
-    Int.cast_one, hBe] using hEA
+    rcases hB with hb | hb <;> rcases hA with ha | ha <;> simp [hb, ha]
+  apply sign_cast_injective p hp hBA (neg_one_pow_eq_or ℤ (p / 2 * (q / 2)))
+  simpa only [Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, hBe] using hEA
 
 end LeoQuadraticReciprocity
