@@ -206,7 +206,7 @@ theorem jacobiSum_eq_totient_of_isSquare {n : ℕ} [NeZero n]
   have h_sum_range :
       jacobiSum (m * m) = ∑ v ∈ Finset.range (m * m), jacobiSym (v : ℤ) (m * m) := by
     unfold jacobiSum jacobiClass
-    refine Finset.sum_nbij ZMod.val
+    exact Finset.sum_nbij ZMod.val
       (fun x _ => Finset.mem_range.mpr (ZMod.val_lt x))
       (fun x _ y _ hxy => ZMod.val_injective (m * m) hxy)
       (fun v hv => ⟨(v : ZMod (m * m)), Finset.mem_univ _,
